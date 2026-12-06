@@ -1,15 +1,34 @@
 //! Lua support for FoxGarden, as an extension.
 //!
-//! A scaffold: it contributes the language (`.lua`), its tree-sitter grammar
-//! with a highlight query, and its file icon. A build tool, run markers and a
-//! language server are still to come.
+//! Contributes the language (`.lua`), its tree-sitter grammar with a
+//! highlight query, its file icon, a build tool that runs a file with the Lua
+//! interpreter on `PATH`, a run marker on scripts, and lua-language-server
+//! (LuaLS) as its language server.
+
+use std::path::Path;
 
 use fg_extension::{
-    CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon, GrammarContribution, GrammarSource, LanguageContribution, LanguageId,
-    NodeKinds, CURRENT_SCHEMA_VERSION,
+    BuildProblem, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
+    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, LanguageServerContribution, NodeKinds, RunSpec, RunTarget,
+    CURRENT_SCHEMA_VERSION,
 };
 
+mod run;
+mod script;
+
 pub const LUA: &str = "lua";
+/// The build tool that runs a Lua project: there is nothing to build, so it
+/// only launches files.
+pub const LUA_TOOL: &str = "lua";
+/// lua-language-server, installed by the user (it is not bundled) and looked
+/// up on `PATH` by [`LUA_LS_BINARY`] unless Settings names a path.
+pub const LUA_LS: &str = "lua-language-server";
+pub const LUA_LS_BINARY: &str = "lua-language-server";
+
+/// Files that say a folder is a Lua project: LuaLS's, luacheck's, busted's and
+/// StyLua's configuration, and the usual entry files.
+const MARKER_FILES: [&str; 8] =
+    [".luarc.json", ".luarc.jsonc", ".luacheckrc", ".busted", "stylua.toml", ".stylua.toml", "main.lua", "init.lua"];
 
 pub struct LuaExtension;
 
@@ -23,8 +42,18 @@ impl Extension for LuaExtension {
         }
     }
 
+    /// The interpreter is a program this extension starts.
+    fn capabilities(&self) -> Vec<Capability> {
+        vec![Capability::ProcessExec]
+    }
+
     fn contributions(&self) -> Contributions {
         Contributions {
+            build_tools: vec![BuildToolContribution {
+                id: LUA_TOOL.to_string(),
+                display_name: "Lua".to_string(),
+                marker_files: MARKER_FILES.map(str::to_string).to_vec(),
+            }],
             languages: vec![LanguageContribution {
                 id: LanguageId::from(LUA),
                 display_name: "Lua".to_string(),
@@ -38,10 +67,36 @@ impl Extension for LuaExtension {
                 highlight_query: Some(include_str!("../queries/highlights_lua.scm").to_string()),
                 node_kinds: node_kinds(),
             }],
+            language_servers: vec![LanguageServerContribution {
+                id: LUA_LS.to_string(),
+                display_name: "Lua Language Server".to_string(),
+                language_ids: vec![LUA.to_string()],
+                binary_name: LUA_LS_BINARY.to_string(),
+                args: Vec::new(),
+                initialization_options: None,
+                install: None,
+                virtual_documents: None,
+                host_runtime: None,
+            }],
             // The Nerd Fonts Seti Lua glyph.
             file_icons: vec![FileIcon { language_id: LUA.to_string(), glyph: '\u{e620}' }],
             ..Contributions::default()
         }
+    }
+
+    fn run_targets(&self, language_id: &str, tree: &tree_sitter::Tree, source: &str, file: &Path) -> Vec<RunTarget> {
+        if language_id != LUA {
+            return Vec::new();
+        }
+        script::script_target(tree, source, file)
+    }
+
+    fn run_command(&self, tool_id: &str, project_root: &Path, run: &RunSpec) -> Option<Result<CommandSpec, String>> {
+        (tool_id == LUA_TOOL).then(|| Ok(run::command(project_root, run)))
+    }
+
+    fn parse_build_output_line(&self, tool_id: &str, line: &str) -> Option<BuildProblem> {
+        (tool_id == LUA_TOOL).then(|| run::parse_error_line(line)).flatten()
     }
 }
 
