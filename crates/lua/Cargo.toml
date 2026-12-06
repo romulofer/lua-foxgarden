@@ -1,0 +1,19 @@
+[package]
+name = "foxgarden-lua"
+version.workspace = true
+edition.workspace = true
+description = "Lua support for FoxGarden, as an extension"
+
+[lib]
+name = "foxgarden_lua"
+path = "src/lib.rs"
+
+# Reaches the editor only through `fg-extension`, like `foxgarden-python` and
+# `foxgarden-spring`; it must not depend on `fg-core` or `syntax`.
+[dependencies]
+fg-extension = { path = "../../../foxgarden/crates/extension" }
+tree-sitter = "0.26.11"
+tree-sitter-lua = "0.5.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
