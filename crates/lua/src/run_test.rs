@@ -99,6 +99,14 @@ fn a_path_with_spaces_and_colons_is_kept_whole() {
 }
 
 #[test]
+fn a_failed_busted_test_points_at_its_assertion() {
+    let problem = parse_error_line("spec/calc_spec.lua:6: Expected objects to be the same.").unwrap();
+    assert_eq!(problem.path, PathBuf::from("spec/calc_spec.lua"));
+    assert_eq!(problem.line, 6);
+    assert_eq!(problem.message, "Expected objects to be the same.");
+}
+
+#[test]
 fn traceback_and_ordinary_output_are_not_problems() {
     for line in [
         "stack traceback:",
@@ -107,6 +115,8 @@ fn traceback_and_ordinary_output_are_not_problems() {
         "hello from main.lua:3: really",
         "lua: cannot open nope.lua",
         "warning: /p/main.lua:3: printed by the program itself",
+        "Failure -> spec/calc_spec.lua @ 5",
+        "see my file.lua:3: here",
         "",
     ] {
         assert!(parse_error_line(line).is_none(), "{line:?}");

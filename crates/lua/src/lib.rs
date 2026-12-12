@@ -2,17 +2,19 @@
 //!
 //! Contributes the language (`.lua`), its tree-sitter grammar with a
 //! highlight query, its file icon, a build tool that runs a file with the Lua
-//! interpreter on `PATH`, a run marker on scripts, and lua-language-server
+//! interpreter on `PATH`, a run marker on scripts, markers on busted's tests
+//! in spec files and the busted run behind them, and lua-language-server
 //! (LuaLS) as its language server.
 
 use std::path::Path;
 
 use fg_extension::{
-    BuildProblem, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
+    BuildProblem, BuildTask, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
     GrammarContribution, GrammarSource, LanguageContribution, LanguageId, LanguageServerContribution, NodeKinds, RunSpec, RunTarget,
     CURRENT_SCHEMA_VERSION,
 };
 
+mod busted;
 mod luarc;
 mod run;
 mod script;
@@ -89,7 +91,23 @@ impl Extension for LuaExtension {
         if language_id != LUA {
             return Vec::new();
         }
+        // A spec file is busted's to run: plain `lua` has no `describe`.
+        if busted::is_spec_file(file) {
+            return busted::test_targets(tree, source, file);
+        }
         script::script_target(tree, source, file)
+    }
+
+    fn build_command(&self, tool_id: &str, project_root: &Path, task: BuildTask) -> Option<CommandSpec> {
+        (tool_id == LUA_TOOL && task == BuildTask::Test).then(|| busted::project_test_command(project_root))
+    }
+
+    fn file_test_filter(&self, file: &Path, targets: &[RunTarget]) -> Option<String> {
+        busted::file_filter(file, targets)
+    }
+
+    fn test_command(&self, tool_id: &str, project_root: &Path, filter: &str) -> Option<CommandSpec> {
+        (tool_id == LUA_TOOL).then(|| busted::test_command(project_root, filter))
     }
 
     fn run_command(&self, tool_id: &str, project_root: &Path, run: &RunSpec) -> Option<Result<CommandSpec, String>> {

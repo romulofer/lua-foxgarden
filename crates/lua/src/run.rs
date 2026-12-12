@@ -70,24 +70,43 @@ pub(crate) fn command(project_root: &Path, run: &RunSpec) -> CommandSpec {
 /// (`/usr/bin/luajit: ...`, `C:\Program Files\Lua\lua.exe: ...`), so only its
 /// file name is checked. The stack traceback lines after it name callers, not
 /// the fault, so they are left as text.
+///
+/// busted prints a failed or broken test's error bare, under a line naming
+/// the test: `spec/calc_spec.lua:6: Expected objects to be the same.`. Such a
+/// line starts at the path (traceback lines start with a tab), and the path
+/// holds no whitespace, which keeps out a sentence that merely quotes a
+/// location (`hello from main.lua:3: ...`).
 pub(crate) fn parse_error_line(line: &str) -> Option<BuildProblem> {
-    let (program, rest) = line.split_once(": ")?;
-    let program_name = program.rsplit(['/', '\\']).next().unwrap_or(program);
-    if !program_name.starts_with("lua") || program_name.contains(char::is_whitespace) {
+    if let Some((program, rest)) = line.split_once(": ") {
+        let program_name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+        if program_name.starts_with("lua") && !program_name.contains(char::is_whitespace) {
+            return located(rest, true);
+        }
+    }
+    if line.starts_with(char::is_whitespace) {
         return None;
     }
-    // The path may itself hold ": " or ".lua:", so the split is at the first
-    // `.lua:<digits>: ` rather than at the first colon.
+    located(line, false)
+}
+
+/// `<path>.lua:<line>: <message>` at the start of `text`. The path may hold
+/// ".lua:", and ": " or spaces when `after_program` (an interpreter's error,
+/// whose prefix already says what the line is), so the split is at the first
+/// `.lua:<digits>: ` rather than at the first colon.
+fn located(text: &str, after_program: bool) -> Option<BuildProblem> {
     let mut search = 0;
-    while let Some(found) = rest[search..].find(".lua:") {
+    while let Some(found) = text[search..].find(".lua:") {
         let path_end = search + found + ".lua".len();
-        let after = &rest[path_end + 1..];
+        if !after_program && text[..path_end].contains(char::is_whitespace) {
+            return None;
+        }
+        let after = &text[path_end + 1..];
         let digits = after.chars().take_while(char::is_ascii_digit).count();
         if digits > 0
             && let Some(message) = after[digits..].strip_prefix(": ")
         {
             return Some(BuildProblem {
-                path: PathBuf::from(&rest[..path_end]),
+                path: PathBuf::from(&text[..path_end]),
                 line: after[..digits].parse().ok()?,
                 column: 1,
                 severity: ProblemSeverity::Error,
