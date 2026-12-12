@@ -13,6 +13,7 @@ use fg_extension::{
     CURRENT_SCHEMA_VERSION,
 };
 
+mod luarc;
 mod run;
 mod script;
 

@@ -22,21 +22,21 @@ fn path_with(programs: &[&str]) -> (tempfile::TempDir, std::ffi::OsString) {
 fn plain_lua_on_the_path_is_preferred() {
     let (dir, path) = path_with(&["luajit", "lua5.4", "lua"]);
     let expected = dir.path().join(if cfg!(windows) { "lua.exe" } else { "lua" });
-    assert_eq!(interpreter_on(Some(&path)), expected);
+    assert_eq!(interpreter_on(Some(&path), &[]), expected);
 }
 
 #[test]
 fn a_versioned_interpreter_is_found_when_there_is_no_plain_lua() {
     let (dir, path) = path_with(&["lua5.1", "lua5.4"]);
     let expected = dir.path().join(if cfg!(windows) { "lua5.4.exe" } else { "lua5.4" });
-    assert_eq!(interpreter_on(Some(&path)), expected);
+    assert_eq!(interpreter_on(Some(&path), &[]), expected);
 }
 
 #[test]
 fn without_any_interpreter_the_plain_name_is_used() {
     let (_dir, path) = path_with(&[]);
-    assert_eq!(interpreter_on(Some(&path)), PathBuf::from("lua"));
-    assert_eq!(interpreter_on(None), PathBuf::from("lua"));
+    assert_eq!(interpreter_on(Some(&path), &[]), PathBuf::from("lua"));
+    assert_eq!(interpreter_on(None, &[]), PathBuf::from("lua"));
 }
 
 #[test]
@@ -111,4 +111,28 @@ fn traceback_and_ordinary_output_are_not_problems() {
     ] {
         assert!(parse_error_line(line).is_none(), "{line:?}");
     }
+}
+
+#[test]
+fn the_declared_versions_interpreter_comes_before_plain_lua() {
+    let (dir, path) = path_with(&["lua", "lua5.1", "lua5.4"]);
+    let expected = dir.path().join(if cfg!(windows) { "lua5.1.exe" } else { "lua5.1" });
+    assert_eq!(interpreter_on(Some(&path), &luarc::interpreters_for("Lua 5.1")), expected);
+}
+
+#[test]
+fn a_declared_version_with_no_interpreter_of_its_own_falls_back_to_the_default_order() {
+    let (dir, path) = path_with(&["lua5.4"]);
+    let expected = dir.path().join(if cfg!(windows) { "lua5.4.exe" } else { "lua5.4" });
+    assert_eq!(interpreter_on(Some(&path), &luarc::interpreters_for("LuaJIT")), expected);
+}
+
+#[test]
+fn a_projects_luarc_picks_the_interpreter_the_run_starts() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join(".luarc.json"), r#"{ "runtime.version": "LuaJIT" }"#).unwrap();
+    let (dir, path) = path_with(&["lua", "luajit"]);
+    let declared = luarc::interpreters_for(&luarc::runtime_version(project.path()).unwrap());
+    let expected = dir.path().join(if cfg!(windows) { "luajit.exe" } else { "luajit" });
+    assert_eq!(interpreter_on(Some(&path), &declared), expected);
 }

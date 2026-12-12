@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use fg_extension::{BuildProblem, CommandSpec, ProblemSeverity, RunSpec};
 
+use crate::luarc;
+
 /// Interpreter names looked for on `PATH`, in order: the plain `lua` the user
 /// chose as their default first, then the versioned names distributions
 /// install without a plain one (Debian and Ubuntu ship `lua5.4`, and only
@@ -19,19 +21,28 @@ pub(crate) const INTERPRETERS: [&str; 7] = ["lua", "lua5.5", "lua5.4", "luajit",
 /// ends. Runs before the script, in every Lua since 5.1 and in LuaJIT.
 const UNBUFFERED_STDOUT: &str = "io.stdout:setvbuf('no')";
 
-/// The interpreter to run Lua with: the first of [`INTERPRETERS`] found on
-/// `PATH`, else plain `lua`, so a machine without Lua fails with a message
-/// that names the program it could not find.
-pub(crate) fn interpreter() -> PathBuf {
-    interpreter_on(std::env::var_os("PATH").as_deref())
+/// The interpreter to run `project_root`'s Lua with: one for the version its
+/// `.luarc.json` declares (`runtime.version`), else the first of
+/// [`INTERPRETERS`] found on `PATH`, else plain `lua`, so a machine without
+/// Lua fails with a message that names the program it could not find. A
+/// declared version with no interpreter of its own on `PATH` falls back to
+/// the default order: running the script with another Lua says more than
+/// not running it.
+pub(crate) fn interpreter(project_root: &Path) -> PathBuf {
+    let declared = luarc::runtime_version(project_root).map(|version| luarc::interpreters_for(&version)).unwrap_or_default();
+    interpreter_on(std::env::var_os("PATH").as_deref(), &declared)
 }
 
-pub(crate) fn interpreter_on(path: Option<&OsStr>) -> PathBuf {
+/// The first of `preferred`, then of [`INTERPRETERS`], found in `path`'s
+/// directories.
+pub(crate) fn interpreter_on(path: Option<&OsStr>, preferred: &[String]) -> PathBuf {
     let dirs: Vec<PathBuf> = path.map(|path| std::env::split_paths(path).collect()).unwrap_or_default();
-    INTERPRETERS
+    preferred
         .iter()
+        .map(String::as_str)
+        .chain(INTERPRETERS)
         .find_map(|name| {
-            let file = if cfg!(windows) { format!("{name}.exe") } else { (*name).to_string() };
+            let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
             dirs.iter().map(|dir| dir.join(&file)).find(|candidate| candidate.is_file())
         })
         .unwrap_or_else(|| PathBuf::from(INTERPRETERS[0]))
@@ -42,7 +53,7 @@ pub(crate) fn interpreter_on(path: Option<&OsStr>) -> PathBuf {
 /// puts them in `arg`.
 pub(crate) fn command(project_root: &Path, run: &RunSpec) -> CommandSpec {
     let cwd = run.working_dir.clone().unwrap_or_else(|| project_root.to_path_buf());
-    let mut spec = CommandSpec::new(interpreter(), cwd)
+    let mut spec = CommandSpec::new(interpreter(project_root), cwd)
         .args(["-e", UNBUFFERED_STDOUT])
         .args(run.vm_arguments())
         .arg(run.entry_point.clone())
