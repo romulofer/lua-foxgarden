@@ -93,7 +93,7 @@ pub(crate) fn parse_error_line(line: &str) -> Option<BuildProblem> {
 /// ".lua:", and ": " or spaces when `after_program` (an interpreter's error,
 /// whose prefix already says what the line is), so the split is at the first
 /// `.lua:<digits>: ` rather than at the first colon.
-fn located(text: &str, after_program: bool) -> Option<BuildProblem> {
+pub(crate) fn located(text: &str, after_program: bool) -> Option<BuildProblem> {
     let mut search = 0;
     while let Some(found) = text[search..].find(".lua:") {
         let path_end = search + found + ".lua".len();

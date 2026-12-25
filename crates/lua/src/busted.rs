@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 use fg_extension::{CommandSpec, RunKind, RunTarget, Walk, walk_tree};
 use tree_sitter::{Node, Tree};
 
+use crate::busted_report;
+
 /// Calls that open a block of tests; `insulate` and `expose` also say how the
 /// block shares global state, which does not change how it is named.
 const GROUPS: [&str; 4] = ["describe", "context", "insulate", "expose"];
@@ -129,7 +131,8 @@ pub(crate) fn file_filter(file: &Path, targets: &[RunTarget]) -> Option<String> 
 }
 
 /// The process that runs the tests `filter` names (an entry point of
-/// [`test_targets`], or a file's path), from the project root, where busted
+/// [`test_targets`], a file's path, or the tests that failed, from
+/// [`busted_report::failed_filter`]), from the project root, where busted
 /// reads the project's `.busted`. Output is busted's plain-text one: the run
 /// panel paints no terminal colors.
 ///
@@ -138,6 +141,9 @@ pub(crate) fn file_filter(file: &Path, targets: &[RunTarget]) -> Option<String> 
 /// (`...ects/game/spec/calc_spec.lua:6:`), which would leave the errors busted
 /// prints pointing nowhere.
 pub(crate) fn test_command(project_root: &Path, filter: &str) -> CommandSpec {
+    if let Some((files, patterns)) = busted_report::failed_tests(filter) {
+        return project_test_command(project_root).args(patterns.iter().map(|pattern| format!("--filter={pattern}"))).args(files);
+    }
     let mut parts = filter.split(SEPARATOR);
     let file = Path::new(parts.next().unwrap_or_default());
     let file = file.strip_prefix(project_root).unwrap_or(file).to_path_buf();
@@ -157,7 +163,7 @@ pub(crate) fn test_command(project_root: &Path, filter: &str) -> CommandSpec {
 /// The process that runs all of the project's tests: busted's own choice of
 /// files, the `spec` folder unless the project's `.busted` says otherwise.
 pub(crate) fn project_test_command(project_root: &Path) -> CommandSpec {
-    CommandSpec::new(busted(project_root), project_root.to_path_buf()).arg("--output=plainTerminal")
+    busted_report::with_report(project_root, CommandSpec::new(busted(project_root), project_root.to_path_buf()))
 }
 
 /// `text` as a Lua pattern that matches only itself.

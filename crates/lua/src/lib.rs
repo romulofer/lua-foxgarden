@@ -3,18 +3,19 @@
 //! Contributes the language (`.lua`), its tree-sitter grammar with a
 //! highlight query, its file icon, a build tool that runs a file with the Lua
 //! interpreter on `PATH`, a run marker on scripts, markers on busted's tests
-//! in spec files and the busted run behind them, and lua-language-server
+//! in spec files with the busted run behind them and its results, and lua-language-server
 //! (LuaLS) as its language server.
 
 use std::path::Path;
 
 use fg_extension::{
     BuildProblem, BuildTask, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
-    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, LanguageServerContribution, NodeKinds, RunSpec, RunTarget,
-    CURRENT_SCHEMA_VERSION,
+    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, LanguageServerContribution, NodeKinds, RunSpec, RunTarget, TestCase,
+    TestFailureLocation, CURRENT_SCHEMA_VERSION,
 };
 
 mod busted;
+mod busted_report;
 mod luarc;
 mod run;
 mod script;
@@ -108,6 +109,18 @@ impl Extension for LuaExtension {
 
     fn test_command(&self, tool_id: &str, project_root: &Path, filter: &str) -> Option<CommandSpec> {
         (tool_id == LUA_TOOL).then(|| busted::test_command(project_root, filter))
+    }
+
+    fn test_results(&self, tool_id: &str, project_root: &Path) -> Vec<TestCase> {
+        if tool_id == LUA_TOOL { busted_report::results(project_root) } else { Vec::new() }
+    }
+
+    fn test_failure_location(&self, tool_id: &str, project_root: &Path, case: &TestCase) -> Option<TestFailureLocation> {
+        (tool_id == LUA_TOOL).then(|| busted_report::failure_location(project_root, case)).flatten()
+    }
+
+    fn failed_tests_filter(&self, tool_id: &str, project_root: &Path, failed: &[&TestCase], _ran: Option<&str>) -> Option<String> {
+        (tool_id == LUA_TOOL).then(|| busted_report::failed_filter(project_root, failed)).flatten()
     }
 
     fn run_command(&self, tool_id: &str, project_root: &Path, run: &RunSpec) -> Option<Result<CommandSpec, String>> {

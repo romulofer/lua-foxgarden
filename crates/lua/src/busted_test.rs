@@ -100,26 +100,28 @@ fn the_file_filter_is_its_path_when_it_has_tests() {
 }
 
 fn args(spec: &CommandSpec) -> Vec<String> {
-    spec.args.clone()
+    // The report's handler is the same for every run.
+    assert_eq!((spec.args[0].as_str(), spec.args[2].as_str()), ("-e", "--output=foxgarden"));
+    spec.args[3..].to_vec()
 }
 
 #[test]
 fn a_file_runs_on_its_own_named_from_the_project_root() {
     let spec = test_command(Path::new("/p"), "/p/spec/calc_spec.lua");
     assert_eq!(spec.cwd, PathBuf::from("/p"));
-    assert_eq!(args(&spec), ["--output=plainTerminal", "spec/calc_spec.lua"]);
+    assert_eq!(args(&spec), ["spec/calc_spec.lua"]);
 }
 
 #[test]
 fn one_test_is_filtered_by_its_whole_name() {
     let spec = test_command(Path::new("/p"), "/p/spec/calc_spec.lua::calc::when dividing::by zero (1.5)");
-    assert_eq!(args(&spec), ["--output=plainTerminal", "--filter=^calc when dividing by zero %(1%.5%)$", "spec/calc_spec.lua"]);
+    assert_eq!(args(&spec), ["--filter=^calc when dividing by zero %(1%.5%)$", "spec/calc_spec.lua"]);
 }
 
 #[test]
 fn a_block_is_filtered_by_its_name_as_a_prefix() {
     let spec = test_command(Path::new("/p"), "/p/spec/calc_spec.lua::calc::when dividing::");
-    assert_eq!(args(&spec), ["--output=plainTerminal", "--filter=^calc when dividing ", "spec/calc_spec.lua"]);
+    assert_eq!(args(&spec), ["--filter=^calc when dividing ", "spec/calc_spec.lua"]);
 }
 
 #[test]
@@ -157,5 +159,17 @@ fn the_projects_own_busted_comes_first_then_path_then_luarocks_local() {
 fn the_whole_project_runs_as_busted_finds_it() {
     let spec = project_test_command(Path::new("/p"));
     assert_eq!(spec.cwd, PathBuf::from("/p"));
-    assert_eq!(args(&spec), ["--output=plainTerminal"]);
+    assert!(args(&spec).is_empty());
+}
+
+#[test]
+fn failed_tests_run_again_by_name_in_their_files() {
+    let spec = test_command(Path::new("/p"), "spec/a_spec.lua\t^a adds$\nspec/b_spec.lua\t^b%-c$\nspec/a_spec.lua\t^a::b$");
+    assert_eq!(args(&spec), ["--filter=^a adds$", "--filter=^b%-c$", "--filter=^a::b$", "spec/a_spec.lua", "spec/b_spec.lua"]);
+}
+
+#[test]
+fn a_file_that_did_not_load_runs_again_whole_with_the_files_of_the_other_tests() {
+    let spec = test_command(Path::new("/p"), "spec/a_spec.lua\t^a adds$\nspec/b_spec.lua");
+    assert_eq!(args(&spec), ["spec/a_spec.lua", "spec/b_spec.lua"]);
 }
