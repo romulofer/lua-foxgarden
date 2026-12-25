@@ -65,3 +65,9 @@ fn a_projects_main_file_is_run_unless_it_is_a_games() {
     std::fs::write(&file, "function love.draw() end\n").unwrap();
     assert_eq!(main_file(project.path()), None);
 }
+
+#[test]
+fn a_test_is_the_script_it_is_in() {
+    assert!(is_script_path("/p/spec/stack_spec.lua::a stack::pops v1.0"));
+    assert!(!is_script_path("/p/notes.txt::a.lua"));
+}

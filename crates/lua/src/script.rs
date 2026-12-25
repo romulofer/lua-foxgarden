@@ -14,6 +14,8 @@ use std::path::Path;
 use fg_extension::{RunKind, RunTarget};
 use tree_sitter::{Node, Tree};
 
+use crate::busted::SEPARATOR;
+
 /// The marker for `file`, on its first statement, when it is a script.
 pub(crate) fn script_target(tree: &Tree, source: &str, file: &Path) -> Vec<RunTarget> {
     let root = tree.root_node();
@@ -38,10 +40,11 @@ fn target(file: &Path, line: usize) -> RunTarget {
     }
 }
 
-/// Whether `entry_point` is one of [`script_target`]'s: a Lua file, which any
-/// interpreter runs, in a project of any kind.
+/// Whether `entry_point` is one of [`script_target`]'s, or a test in one: a Lua
+/// file, which any interpreter runs, in a project of any kind.
 pub(crate) fn is_script_path(entry_point: &str) -> bool {
-    Path::new(entry_point).extension().is_some_and(|extension| extension == "lua")
+    let file = entry_point.split(SEPARATOR).next().unwrap_or_default();
+    Path::new(file).extension().is_some_and(|extension| extension == "lua")
 }
 
 /// The project's `main.lua`, unless it is a game's: that one is LÖVE's to run.
