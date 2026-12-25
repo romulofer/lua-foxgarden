@@ -10,7 +10,7 @@ use std::path::Path;
 
 use fg_extension::{
     BuildProblem, BuildTask, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
-    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, LanguageServerContribution, NodeKinds, RunSpec, RunTarget, TestCase,
+    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, NodeKinds, RunSpec, RunTarget, TestCase,
     TestFailureLocation, CURRENT_SCHEMA_VERSION,
 };
 
@@ -19,15 +19,14 @@ mod busted_report;
 mod luarc;
 mod run;
 mod script;
+mod server;
+
+pub use server::LUA_LS;
 
 pub const LUA: &str = "lua";
 /// The build tool that runs a Lua project: there is nothing to build, so it
 /// only launches files.
 pub const LUA_TOOL: &str = "lua";
-/// lua-language-server, installed by the user (it is not bundled) and looked
-/// up on `PATH` by [`LUA_LS_BINARY`] unless Settings names a path.
-pub const LUA_LS: &str = "lua-language-server";
-pub const LUA_LS_BINARY: &str = "lua-language-server";
 
 /// Files that say a folder is a Lua project: LuaLS's, luacheck's, busted's and
 /// StyLua's configuration, the usual entry files, and LuaRocks' package file,
@@ -47,9 +46,10 @@ impl Extension for LuaExtension {
         }
     }
 
-    /// The interpreter is a program this extension starts.
+    /// The interpreter is a program this extension starts, and the language
+    /// server one it installs.
     fn capabilities(&self) -> Vec<Capability> {
-        vec![Capability::ProcessExec]
+        vec![Capability::ProcessExec, Capability::DownloadFile]
     }
 
     fn contributions(&self) -> Contributions {
@@ -72,17 +72,7 @@ impl Extension for LuaExtension {
                 highlight_query: Some(include_str!("../queries/highlights_lua.scm").to_string()),
                 node_kinds: node_kinds(),
             }],
-            language_servers: vec![LanguageServerContribution {
-                id: LUA_LS.to_string(),
-                display_name: "Lua Language Server".to_string(),
-                language_ids: vec![LUA.to_string()],
-                binary_name: LUA_LS_BINARY.to_string(),
-                args: Vec::new(),
-                initialization_options: None,
-                install: None,
-                virtual_documents: None,
-                host_runtime: None,
-            }],
+            language_servers: vec![server::contribution()],
             // The Nerd Fonts Seti Lua glyph.
             file_icons: vec![FileIcon { language_id: LUA.to_string(), glyph: '\u{e620}' }],
             ..Contributions::default()

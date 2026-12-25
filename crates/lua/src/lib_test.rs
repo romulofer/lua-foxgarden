@@ -58,15 +58,13 @@ fn lua_files_are_recognized_by_extension() {
 }
 
 #[test]
-fn the_build_tool_runs_files_and_the_server_is_looked_up_not_installed() {
+fn the_build_tool_runs_files_and_the_server_is_looked_up_by_its_name() {
     let contributions = LuaExtension.contributions();
     assert_eq!(contributions.build_tools[0].id, LUA_TOOL);
     assert!(contributions.build_tools[0].marker_files.iter().any(|m| m == ".luarc.json"));
     let server = &contributions.language_servers[0];
     assert_eq!(server.language_ids, [LUA]);
     assert_eq!(server.binary_name, "lua-language-server");
-    assert!(server.install.is_none(), "the user installs it");
-    assert_eq!(LuaExtension.capabilities(), [Capability::ProcessExec]);
 }
 
 #[test]
