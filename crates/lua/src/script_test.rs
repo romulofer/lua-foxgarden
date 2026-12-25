@@ -40,3 +40,28 @@ fn a_love_game_is_left_to_love() {
     assert!(targets("function love:quit()\nend\n").is_empty());
     assert_eq!(targets("local lovely = {}\nfunction lovely.load() end\n").len(), 1, "only the `love` table counts");
 }
+
+#[test]
+fn any_lua_file_is_run_by_the_interpreter_and_nothing_else_is() {
+    assert!(is_script_path("/p/tools/gen.lua"));
+    assert!(!is_script_path("/p/game"), "a folder is a LÖVE game's entry point");
+    assert!(!is_script_path("com.example.App"));
+    assert!(!is_script_path(""));
+}
+
+#[test]
+fn a_projects_main_file_is_run_unless_it_is_a_games() {
+    let project = tempfile::tempdir().unwrap();
+    assert_eq!(main_file(project.path()), None);
+
+    let file = project.path().join("main.lua");
+    std::fs::write(&file, "print('hello')\n").unwrap();
+    let found = main_file(project.path()).unwrap();
+    assert_eq!((found.entry_point, found.label.as_str()), (file.display().to_string(), "main.lua"));
+
+    std::fs::write(project.path().join("conf.lua"), "function love.conf(t) end\n").unwrap();
+    assert_eq!(main_file(project.path()), None, "its conf.lua is LÖVE's");
+    std::fs::remove_file(project.path().join("conf.lua")).unwrap();
+    std::fs::write(&file, "function love.draw() end\n").unwrap();
+    assert_eq!(main_file(project.path()), None);
+}

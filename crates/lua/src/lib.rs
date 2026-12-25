@@ -30,9 +30,10 @@ pub const LUA_LS: &str = "lua-language-server";
 pub const LUA_LS_BINARY: &str = "lua-language-server";
 
 /// Files that say a folder is a Lua project: LuaLS's, luacheck's, busted's and
-/// StyLua's configuration, and the usual entry files.
-const MARKER_FILES: [&str; 8] =
-    [".luarc.json", ".luarc.jsonc", ".luacheckrc", ".busted", "stylua.toml", ".stylua.toml", "main.lua", "init.lua"];
+/// StyLua's configuration, the usual entry files, and LuaRocks' package file,
+/// which has the name and version of the package in its own.
+const MARKER_FILES: [&str; 9] =
+    [".luarc.json", ".luarc.jsonc", ".luacheckrc", ".busted", "stylua.toml", ".stylua.toml", "main.lua", "init.lua", "*.rockspec"];
 
 pub struct LuaExtension;
 
@@ -121,6 +122,14 @@ impl Extension for LuaExtension {
 
     fn failed_tests_filter(&self, tool_id: &str, project_root: &Path, failed: &[&TestCase], _ran: Option<&str>) -> Option<String> {
         (tool_id == LUA_TOOL).then(|| busted_report::failed_filter(project_root, failed)).flatten()
+    }
+
+    fn run_tool(&self, _project_root: &Path, entry_point: &str) -> Option<String> {
+        script::is_script_path(entry_point).then(|| LUA_TOOL.to_string())
+    }
+
+    fn project_entry_points(&self, project_root: &Path) -> Vec<RunTarget> {
+        script::main_file(project_root).into_iter().collect()
     }
 
     fn run_command(&self, tool_id: &str, project_root: &Path, run: &RunSpec) -> Option<Result<CommandSpec, String>> {

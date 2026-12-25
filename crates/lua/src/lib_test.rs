@@ -89,3 +89,23 @@ fn a_script_gets_a_run_marker_through_the_extension_and_a_module_does_not() {
     assert!(LuaExtension.run_targets(LUA, &parse(SAMPLE), SAMPLE, Path::new("/p/m.lua")).is_empty());
     assert!(LuaExtension.run_targets("python", &parse(script), script, Path::new("/p/hi.lua")).is_empty());
 }
+
+#[test]
+fn a_rock_is_a_lua_project_whatever_its_name_and_version() {
+    let mut registry = fg_extension::Registry::new();
+    registry.register(Box::new(LuaExtension)).unwrap();
+    let rock = tempfile::tempdir().unwrap();
+    assert!(registry.detect_build_tool(rock.path()).is_none());
+    std::fs::write(rock.path().join("inspect-3.1.3-0.rockspec"), "").unwrap();
+    assert_eq!(registry.detect_build_tool(rock.path()).unwrap().id, LUA_TOOL);
+}
+
+#[test]
+fn a_script_runs_in_a_project_that_is_not_luas() {
+    let mut registry = fg_extension::Registry::new();
+    registry.register(Box::new(LuaExtension)).unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let script = project.path().join("tools/gen.lua").display().to_string();
+    assert_eq!(registry.tool_to_run(project.path(), &script, None).unwrap().id, LUA_TOOL);
+    assert!(registry.tool_to_run(project.path(), "com.example.App", None).is_none());
+}

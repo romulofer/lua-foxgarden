@@ -26,12 +26,30 @@ pub(crate) fn script_target(tree: &Tree, source: &str, file: &Path) -> Vec<RunTa
     if statements.iter().any(|node| node.kind() == "return_statement" || defines_love_callback(*node, source)) {
         return Vec::new();
     }
-    vec![RunTarget {
-        line: first.start_position().row,
+    vec![target(file, first.start_position().row)]
+}
+
+fn target(file: &Path, line: usize) -> RunTarget {
+    RunTarget {
+        line,
         kind: RunKind::Main,
         entry_point: file.display().to_string(),
         label: file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-    }]
+    }
+}
+
+/// Whether `entry_point` is one of [`script_target`]'s: a Lua file, which any
+/// interpreter runs, in a project of any kind.
+pub(crate) fn is_script_path(entry_point: &str) -> bool {
+    Path::new(entry_point).extension().is_some_and(|extension| extension == "lua")
+}
+
+/// The project's `main.lua`, unless it is a game's: that one is LÖVE's to run.
+pub(crate) fn main_file(project_root: &Path) -> Option<RunTarget> {
+    let file = project_root.join("main.lua");
+    let source = std::fs::read_to_string(&file).ok()?;
+    let conf = std::fs::read_to_string(project_root.join("conf.lua")).unwrap_or_default();
+    (!source.contains("love.") && !conf.contains("love.")).then(|| target(&file, 0))
 }
 
 /// `function love.load()` or `love.draw = function() ... end` at top level:
