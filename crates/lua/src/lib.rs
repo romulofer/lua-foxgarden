@@ -10,7 +10,7 @@ use std::path::Path;
 
 use fg_extension::{
     BuildProblem, BuildTask, BuildToolContribution, Capability, CommandSpec, CommentTokens, Contributions, Extension, ExtensionManifest, FileIcon,
-    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, NodeKinds, RunSpec, RunTarget, TestCase,
+    GrammarContribution, GrammarSource, LanguageContribution, LanguageId, NodeKinds, RunSpec, RunTarget, ScriptInterpreters, TestCase,
     TestFailureLocation, CURRENT_SCHEMA_VERSION,
 };
 
@@ -20,6 +20,7 @@ mod luarc;
 mod run;
 mod script;
 mod server;
+mod stylua;
 
 pub use server::LUA_LS;
 
@@ -74,6 +75,7 @@ impl Extension for LuaExtension {
             }],
             language_servers: vec![server::contribution()],
             // The Nerd Fonts Seti Lua glyph.
+            script_interpreters: vec![ScriptInterpreters::new(LUA, &["lua", "luajit"])],
             file_icons: vec![FileIcon { language_id: LUA.to_string(), glyph: '\u{e620}' }],
             ..Contributions::default()
         }
@@ -112,6 +114,10 @@ impl Extension for LuaExtension {
 
     fn failed_tests_filter(&self, tool_id: &str, project_root: &Path, failed: &[&TestCase], _ran: Option<&str>) -> Option<String> {
         (tool_id == LUA_TOOL).then(|| busted_report::failed_filter(project_root, failed)).flatten()
+    }
+
+    fn formatter(&self, language_id: &str, project_root: &Path, file: &Path) -> Option<Result<CommandSpec, String>> {
+        (language_id == LUA).then(|| stylua::formatter(project_root, file)).flatten()
     }
 
     fn run_tool(&self, _project_root: &Path, entry_point: &str) -> Option<String> {

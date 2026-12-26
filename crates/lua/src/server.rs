@@ -44,7 +44,7 @@ fn platform_asset() -> Option<(&'static str, ArchiveKind, &'static str)> {
 fn install(platform: &str, kind: ArchiveKind, sha256: &str) -> ServerInstall {
     let (extension, program) = match kind {
         ArchiveKind::Zip => ("zip", "lua-language-server.exe"),
-        ArchiveKind::TarGz => ("tar.gz", "lua-language-server"),
+        _ => ("tar.gz", "lua-language-server"),
     };
     let releases = "https://github.com/LuaLS/lua-language-server/releases/download";
     ServerInstall {
